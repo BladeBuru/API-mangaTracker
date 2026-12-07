@@ -5,6 +5,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/) · Versioning 
 
 ---
 
+## [Unreleased] — historique complet, statistiques enrichies, calendrier des sorties (branche `feat/historique-calendrier`)
+
+> **Rétrocompatible** : aucun endpoint existant modifié, champs uniquement ajoutés à `/user/stats`. Déployer l'API AVANT l'app.
+
+### Added
+
+- **Historique complet de lecture** — `GET /user/stats/history?limit=&cursor=` : chapitres terminés (journal, skips exclus), plus récents d'abord, pagination par curseur (`nextCursor`), 1-100 par page.
+- **Statistiques enrichies** — `/user/stats` renvoie en plus `activity` (7 j, 30 j, mois courant / précédent, jours actifs, série en cours, record, moyenne par jour actif), `chaptersPerMonth` (12 mois), `chaptersByWeekday` et `topSeries` (5 séries les plus lues). Données de l'utilisateur seul.
+- **Calendrier prévisionnel des sorties** — `GET /library/release-calendar?days=14` : prochaine sortie **estimée** de chaque série de la bibliothèque (rythme hebdo / intervalle fixe détecté, fenêtre, niveau de confiance) + décompte des séries sans estimation (données insuffisantes, irrégulière, hiatus, terminée). Prédiction pure et testée (`release-predictor.ts`).
+- **Historique des sorties** — table `manga_release` + colonne `manga.release_history_fetched_at` (migration `1796601600000`, réversible). Alimentée au passage par le job des sorties (02:00, sans requête MU de plus) et par un rattrapage nocturne (00:30, 60 séries en bibliothèque par nuit, verrou MU partagé, `RELEASE_HISTORY_BACKFILL_*`).
+
+### Tests
+
+- `npx jest src/api/releases src/api/user/stats src/api/mangas/catalog-releases.service.spec.ts src/api/mangas/mu-release.mapper.spec.ts` (tests unitaires, sans base) ; requêtes SQL réelles (upsert `unnest`, agrégats) **non exécutées contre PostgreSQL**.
+
+---
+
 ## [Unreleased] — lot d'octobre (API, branche `fix/lot-octobre-api`)
 
 > **Déployer l'API AVANT l'app** : l'app (développée en parallèle) consomme `/notifications`, `/friends/sent` et le champ `relation`.

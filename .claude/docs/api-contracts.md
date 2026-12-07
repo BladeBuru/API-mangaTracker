@@ -102,6 +102,21 @@ Les trois listes respectent le **profil de type** de la bibliothèque (part pond
 >
 > `PUT /library/reading-position` = position DANS un chapitre (reprise téléphone ↔ tablette). Elle n'écrit jamais `user_read_chapters` : « dernier chapitre terminé » et « endroit où l'on lit » sont deux notions distinctes.
 
+### Historique, statistiques, calendrier des sorties (2026-12-07)
+
+Tous **JWT**, ne lisent que les données de l'utilisateur authentifié.
+
+| Méthode | Route | Réponse |
+|---------|-------|---------|
+| `GET` | `/user/stats` | inchangé + champs **ajoutés** : `activity` `{ chaptersLast7Days, chaptersLast30Days, chaptersThisMonth, chaptersPreviousMonth, activeDaysLast30, currentStreakDays, longestStreakDays, averagePerActiveDay }`, `chaptersPerMonth` (`YYYY-MM` → n, 12 mois, vides à 0), `chaptersByWeekday` (7 entiers, lundi d'abord, 12 mois), `topSeries` `[{ muId, title, coverUrl\|null, chaptersRead, lastReadAt }]` (max 5) |
+| `GET` | `/user/stats/history?limit=30&cursor=<id>` | `{ items: [{ id, muId, mangaTitle, coverUrl\|null, chapterNumber, isBonus, readAt }], nextCursor: string\|null }` — chapitres TERMINÉS (journal, skips exclus), plus récents d'abord ; `limit` 1-100 (défaut 30), `cursor` = `nextCursor` précédent ; 400 si invalide |
+| `GET` | `/library/release-calendar?days=14` | `{ today, horizonDays, entries: [...], summary }` — prochaines sorties **estimées** de la bibliothèque dans l'horizon (`days` 1-60, défaut 14) |
+
+Entrée du calendrier : `{ muId, title, coverUrl|null, readingStatus, userReadChapters, nextChapter, expectedOn, windowStart, windowEnd, confidence: high|medium|low, confidenceScore (0-1), rhythm: weekly|fixed_interval, intervalDays, weekday (1 = lundi … 7)|null, missedSlots, lastReleaseOn, lastChapter }` — dates `YYYY-MM-DD` (jour du serveur, UTC), triées par `expectedOn`.
+`summary` : `{ total, predicted, beyondHorizon, insufficientData, irregular, hiatus, completed }` (séries sans date estimée, par motif).
+
+Algorithme (pur, `src/api/releases/release-predictor.ts`) : frontière des chapitres (un chapitre n'avance le rythme que s'il dépasse tous ceux vus avant — les groupes retardataires sont ignorés), ≥ 4 sorties, intervalle médian, régularité ≥ 50 % (pauses de 2-3 créneaux comptées pour moitié), recalage sur le jour de semaine dominant si l'intervalle est un multiple de 7, hiatus au-delà de 3 intervalles et 21 jours, confiance réduite de 30 % par date manquée.
+
 ### Users (`/users`)
 
 | Méthode | Route | Auth | Corps | Réponse |

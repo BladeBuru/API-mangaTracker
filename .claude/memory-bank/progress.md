@@ -6,6 +6,25 @@
 
 ## ✅ Fonctionnalités complétées
 
+### 📅 Historique complet, stats enrichies, calendrier des sorties (2026-12-07)
+
+Branche `feat/historique-calendrier` (pendant Flutter du même nom —
+**déployer l'API d'abord**, tout est additif).
+
+- ✅ `GET /user/stats/history` (`ReadingHistoryService`) : curseur = `id` du
+  journal (ordre d'insertion = ordre de lecture, `read_at` posé par la base).
+- ✅ `/user/stats` + `activity`, `chaptersPerMonth`, `chaptersByWeekday`,
+  `topSeries` — calcul pur `stats-activity.ts` sur les comptes quotidiens
+  (jours du serveur PostgreSQL : limite de fuseau connue).
+- ✅ Module feuille `src/api/releases/` : table `manga_release` (migration
+  `1796601600000`), `ReleaseHistoryWriter` (upsert `LEAST`, séries connues
+  seulement), branché sur `CatalogReleasesService` (best-effort),
+  `ReleaseHistoryBackfillService` (00:30, `search_type: series`, filigrane
+  `manga.release_history_fetched_at`), `predictNextRelease` (pur, testé),
+  `GET /library/release-calendar`.
+- ⏳ À vérifier en recette : migration sur une vraie base, premier
+  rattrapage nocturne (le calendrier est vide tant qu'il n'a pas tourné).
+
 ### 🔔 Lot d'octobre — notifications, amis, robustesse (2026-10-13)
 
 Branche `fix/lot-octobre-api` (pendant Flutter développé en parallèle —

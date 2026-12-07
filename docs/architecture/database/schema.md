@@ -35,10 +35,32 @@
 | `reading_groups` | sharing | `ReadingGroup` | `1746231400000-CreateSharing` |
 | `user_manga_recommendation` | community | `UserMangaRecommendation` | `1788739200000-CreateUserMangaRecommendation` |
 | `notification` | notifications | `Notification` | `1788912000000-CreateNotification` |
+| `manga_release` | releases | `MangaRelease` | `1796601600000-CreateMangaRelease` |
 
 ---
 
 ## Détail des tables modifiées récemment
+
+### Table `manga_release` + `manga.release_history_fetched_at` (ajoutées 2026-12-07)
+
+Calendrier prévisionnel des sorties. Migration `1796601600000-CreateMangaRelease`
+(additive, idempotente, `down` réversible).
+
+| Colonne | Type | Note |
+|---------|------|------|
+| `id` | serial PK | |
+| `mu_id` | bigint NOT NULL | FK `manga(mu_id)` ON DELETE CASCADE |
+| `chapter` | integer NOT NULL | chapitre entier (`parseChapterNumber` : plage → borne haute) |
+| `released_on` | date NOT NULL | première parution connue (`release_date` MU filtrée, sinon date d'ajout MU) |
+| `created_at` | timestamptz | |
+
+Index : **unique** `UQ_manga_release_mu_chapter (mu_id, chapter)` (cible de
+l'upsert `LEAST`), `IDX_manga_release_mu_released (mu_id, released_on)`.
+Données de catalogue uniquement — aucune donnée personnelle (hors RGPD).
+
+`manga.release_history_fetched_at` (timestamptz NULL) : filigrane du
+rattrapage nocturne de l'historique des sorties des séries en bibliothèque
+(`ReleaseHistoryBackfillService`, 00:30). NULL = jamais rattrapée.
 
 ### Table `notification` (ajoutée 2026-10-13)
 

@@ -5,6 +5,7 @@ import { UserManga } from '@/api/mangas/user-manga.entity';
 import { UserMangaChapterLog } from '@/api/library/user-manga-chapter-log.entity';
 import { StatsController } from './stats.controller';
 import { StatsService } from './stats.service';
+import { ReadingHistoryService } from './reading-history.service';
 
 /**
  * Module statistiques utilisateur (Phase 2, enrichi Stats v2). Expose
@@ -16,7 +17,8 @@ import { StatsService } from './stats.service';
 @Module({
   imports: [TypeOrmModule.forFeature([User, UserManga, UserMangaChapterLog])],
   controllers: [StatsController],
-  providers: [StatsService],
+  // ReadingHistoryService : historique complet paginé (`/user/stats/history`).
+  providers: [StatsService, ReadingHistoryService],
   exports: [StatsService],
 })
 export class StatsModule {}
