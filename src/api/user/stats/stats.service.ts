@@ -4,7 +4,8 @@ import { Repository } from 'typeorm';
 import User from '@/api/user/user.entity';
 import { UserManga } from '@/api/mangas/user-manga.entity';
 import { UserMangaChapterLog } from '@/api/library/user-manga-chapter-log.entity';
-import { UserStatsDto } from './stats.dto';
+import { TopSeriesDto, UserStatsDto } from './stats.dto';
+import { computeReadingActivity } from './stats-activity';
 import { ReadingStatus } from '@/api/library/reading-status.enum';
 
 /**
@@ -56,10 +57,15 @@ export class StatsService {
 
     // Stats v2 : journal de lecture (historique + activité hebdo). Les deux
     // requêtes sont indépendantes → parallèle.
-    const [readingHistory, chaptersPerWeek] = await Promise.all([
-      this.fetchReadingHistory(userId),
-      this.computeChaptersPerWeek(userId),
-    ]);
+    const [readingHistory, chaptersPerWeek, dailyCounts, topSeries] =
+      await Promise.all([
+        this.fetchReadingHistory(userId),
+        this.computeChaptersPerWeek(userId),
+        this.fetchDailyCounts(userId),
+        this.fetchTopSeries(userId),
+      ]);
+    const { activity, chaptersPerMonth, chaptersByWeekday } =
+      computeReadingActivity(dailyCounts.counts, dailyCounts.today);
 
     this.logger.log(
       `User stats requested for userId=${userId} (${userMangas.length} mangas)`,
@@ -79,7 +85,70 @@ export class StatsService {
       genreCounts,
       readingHistory,
       chaptersPerWeek,
+      activity,
+      chaptersPerMonth,
+      chaptersByWeekday,
+      topSeries,
     };
+  }
+
+  /**
+   * Chapitres terminés par jour sur un an (skips exclus) + date du jour, tous
+   * deux selon l'horloge de PostgreSQL : les jours du journal et « aujourd'hui »
+   * restent dans le même fuseau (cf. `stats-activity.ts`).
+   */
+  private async fetchDailyCounts(
+    userId: number,
+  ): Promise<{ counts: Record<string, number>; today: string }> {
+    const rows: Array<{ day: string; count: string; today: string }> =
+      await this.chapterLogRepository
+        .createQueryBuilder('log')
+        .select("TO_CHAR(DATE(log.readAt), 'YYYY-MM-DD')", 'day')
+        .addSelect('COUNT(*)', 'count')
+        .addSelect("TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD')", 'today')
+        .where('log.user_id = :userId', { userId })
+        .andWhere('log.isSkipped = false')
+        .andWhere("log.readAt >= CURRENT_DATE - INTERVAL '366 days'")
+        .groupBy('DATE(log.readAt)')
+        .getRawMany();
+    const counts: Record<string, number> = {};
+    for (const row of rows) counts[row.day] = parseInt(row.count, 10);
+    const today = rows[0]?.today ?? new Date().toISOString().slice(0, 10);
+    return { counts, today };
+  }
+
+  /** Séries les plus lues (sessions du journal, skips exclus), top 5. */
+  private async fetchTopSeries(userId: number): Promise<TopSeriesDto[]> {
+    const rows: Array<{
+      mu_id: string;
+      title: string;
+      cover: string | null;
+      count: string;
+      last: Date;
+    }> = await this.chapterLogRepository
+      .createQueryBuilder('log')
+      .innerJoin('log.manga', 'manga')
+      .select('manga.mu_id', 'mu_id')
+      .addSelect('manga.title', 'title')
+      .addSelect('manga.medium_cover_url', 'cover')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('MAX(log.readAt)', 'last')
+      .where('log.user_id = :userId', { userId })
+      .andWhere('log.isSkipped = false')
+      .groupBy('manga.mu_id')
+      .addGroupBy('manga.title')
+      .addGroupBy('manga.medium_cover_url')
+      .orderBy('COUNT(*)', 'DESC')
+      .addOrderBy('MAX(log.readAt)', 'DESC')
+      .limit(5)
+      .getRawMany();
+    return rows.map((r) => ({
+      muId: Number(r.mu_id),
+      title: r.title ?? '',
+      coverUrl: r.cover || null,
+      chaptersRead: parseInt(r.count, 10),
+      lastReadAt: new Date(r.last).toISOString(),
+    }));
   }
 
   /**
