@@ -27,6 +27,7 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { RefreshTokenGuard } from '@/api/user/auth/guard/refreshToken.guard';
 import { AuthGuard } from '@nestjs/passport';
 import { GoogleOAuthGuard } from './google-oauth.guard';
+import { googleWebTargetOrigins } from './google-web-target-origins';
 import { UserDecorator } from '@/shared/Decorator/user.decorator';
 import { UserInformationDto } from '@/api/user/dto/user-information.dto';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -189,6 +190,11 @@ export class AuthController {
         /[^a-zA-Z0-9._-]/g,
         '',
       );
+      // JSON.stringify d'une liste d'origines déjà filtrées (schéma + hôte
+      // seulement) : aucune quote ni balise ne peut y entrer.
+      const targetOrigins = JSON.stringify(
+        googleWebTargetOrigins(process.env.CORS_ORIGINS, process.env.NODE_ENV),
+      );
       res.send(`<!DOCTYPE html>
 <html>
   <head><meta charset="utf-8"><title>Connexion réussie</title></head>
@@ -201,9 +207,15 @@ export class AuthController {
           accessToken: '${safeAccessToken}',
           refreshToken: '${safeRefreshToken}'
         };
+        // Jetons envoyés UNIQUEMENT aux origines du client web (CORS_ORIGINS) :
+        // un message dont l'origine cible ne correspond pas est jeté par le
+        // navigateur, il ne peut donc pas partir vers un autre site.
+        var targets = ${targetOrigins};
         try {
           if (window.opener && !window.opener.closed) {
-            window.opener.postMessage(payload, '*');
+            for (var i = 0; i < targets.length; i++) {
+              window.opener.postMessage(payload, targets[i]);
+            }
           }
         } catch (e) { /* opener inaccessible (cross-origin) */ }
         // Tente de fermer la popup ; si bloqué (Brave/Safari), le user fermera

@@ -12,6 +12,8 @@ import { Manga } from './manga.entity';
 import { ReadingStatusAutoUpdateService } from '@/api/library/reading-status-auto-update.service';
 import { fetchWithMuBackoff } from './mu-backoff';
 import { MuJobLockService } from './mu-job-lock.service';
+import { ReleaseHistoryWriter } from '@/api/releases/release-history.writer';
+import { extractReleaseObservations } from '@/api/releases/release-observation.mapper';
 import {
   extractReleaseUpdates,
   maxTimeAdded,
@@ -108,6 +110,9 @@ export class CatalogReleasesService {
     private readonly lock: MuJobLockService,
 
     private readonly readingStatusAutoUpdate: ReadingStatusAutoUpdateService,
+    // Historique des sorties (calendrier prévisionnel) : alimenté au passage,
+    // sans requête MU supplémentaire, best-effort.
+    private readonly releaseHistory: ReleaseHistoryWriter,
     config: ConfigService,
   ) {
     const enabledRaw = config.get<string>('RELEASES_SYNC_ENABLED');
@@ -199,6 +204,11 @@ export class CatalogReleasesService {
         (item) => Number(item?.record?.time_added?.timestamp) > cursor,
       );
       if (fresh.length > 0) {
+        // Dates de parution pour le calendrier prévisionnel — n'échoue
+        // jamais, n'influe ni sur le curseur ni sur le bilan du run.
+        await this.releaseHistory.recordSafely(
+          extractReleaseObservations(fresh),
+        );
         const updates = extractReleaseUpdates(fresh);
         outcome.releasesSeen += updates.length;
         try {

@@ -32,6 +32,12 @@ export interface MuReleaseResult {
     title?: string;
     volume?: string | null;
     chapter?: string | null;
+    /**
+     * Date de sortie saisie (`YYYY-MM-DD`) — jamais un curseur (valeurs
+     * aberrantes), mais la meilleure date pour le calendrier des sorties une
+     * fois filtrée (`release-observation.mapper.ts`).
+     */
+    release_date?: string | null;
     time_added?: { timestamp?: number } | null;
   };
   metadata?: {

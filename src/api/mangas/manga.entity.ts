@@ -118,6 +118,15 @@ export class Manga {
   @Column({ type: 'timestamptz', nullable: true })
   reco_graph_attempted_at: Date | null;
 
+  /**
+   * Dernier rattrapage de l'historique des sorties de la série
+   * (`ReleaseHistoryBackfillService`, calendrier prévisionnel). Filigrane
+   * par ligne, même doctrine que `hydration_attempted_at`. NULL = jamais
+   * rattrapée → priorité maximale. Migration `1796601600000`.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  release_history_fetched_at: Date | null;
+
   @CreateDateColumn()
   created_at: Date;
 

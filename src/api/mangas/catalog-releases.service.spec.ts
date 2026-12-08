@@ -9,6 +9,7 @@ import { Manga } from './manga.entity';
 import { MuJobLockService } from './mu-job-lock.service';
 
 import { ReadingStatusAutoUpdateService } from '@/api/library/reading-status-auto-update.service';
+import { ReleaseHistoryWriter } from '@/api/releases/release-history.writer';
 
 /** Un UPDATE `manga` capturé, tel qu'il partirait vers PostgreSQL. */
 interface UpdateCall {
@@ -68,6 +69,7 @@ describe('CatalogReleasesService', () => {
   let stateRepo: { findOneBy: jest.Mock; create: jest.Mock; save: jest.Mock };
   let mangaRepo: { find: jest.Mock; createQueryBuilder: jest.Mock };
   let statusAutoUpdate: { onTotalChaptersIncreased: jest.Mock };
+  let releaseHistory: { recordSafely: jest.Mock };
   let updateCalls: UpdateCall[];
   let sleepMock: jest.Mock;
   let savedState: CatalogSyncState;
@@ -124,6 +126,7 @@ describe('CatalogReleasesService', () => {
     postMock = jest.fn();
     sleepMock = jest.fn().mockResolvedValue(undefined);
     statusAutoUpdate = { onTotalChaptersIncreased: jest.fn(async () => 0) };
+    releaseHistory = { recordSafely: jest.fn(async () => 0) };
 
     savedState = Object.assign(new CatalogSyncState(), {
       job_name: 'releases',
@@ -170,6 +173,7 @@ describe('CatalogReleasesService', () => {
         },
         { provide: getRepositoryToken(Manga), useValue: mangaRepo },
         { provide: ReadingStatusAutoUpdateService, useValue: statusAutoUpdate },
+        { provide: ReleaseHistoryWriter, useValue: releaseHistory },
         {
           provide: ConfigService,
           useValue: {
@@ -229,6 +233,34 @@ describe('CatalogReleasesService', () => {
       await service.runOnce();
 
       expect(updateCalls.map((c) => c.muId)).toEqual(['111', '222']);
+    });
+
+    it('should feed the release history with the fresh releases only', async () => {
+      stateRepo.findOneBy.mockResolvedValue(
+        Object.assign(new CatalogSyncState(), {
+          job_name: 'releases',
+          consecutive_failures: 0,
+          cursor_time_added: '1000',
+        }),
+      );
+      dbKnows('111', '222');
+      postMock.mockReturnValue(
+        of(
+          muReleasesPage({
+            seriesIds: [111, 222, 333],
+            chapters: ['5', '6', '7'],
+            startTs: 1001,
+          }),
+        ),
+      );
+
+      await service.runOnce();
+
+      expect(releaseHistory.recordSafely).toHaveBeenCalledTimes(1);
+      const observations = releaseHistory.recordSafely.mock.calls[0][0];
+      expect(observations).toEqual([
+        { muId: '111', chapter: 5, releasedOn: '1970-01-01' },
+      ]);
     });
 
     it('should advance the cursor to the newest timestamp seen', async () => {

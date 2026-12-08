@@ -41,6 +41,7 @@ import { DescriptionTranslationService } from './translation/description-transla
 import { DeeplProvider } from './translation/deepl.provider';
 import { GtxProvider } from './translation/gtx.provider';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ReleasesModule } from '../releases/releases.module';
 
 @Module({
   imports: [
@@ -71,6 +72,9 @@ import { NotificationsModule } from '../notifications/notifications.module';
     // Notifications « nouveaux chapitres » : ReadingStatusAutoUpdateService
     // est re-déclaré ici. Module feuille → pas de cycle.
     NotificationsModule,
+    // Historique des sorties (calendrier prévisionnel) : le job des sorties
+    // y écrit au passage. Module feuille → pas de cycle.
+    ReleasesModule,
   ],
   controllers: [
     MangasController,
